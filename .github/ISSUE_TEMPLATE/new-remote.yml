@@ -1,0 +1,31 @@
+name: Request a remote
+description: Ask for a remote (a wireless button, dimmer or switch) to be added to the library
+title: "Remote: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adding it yourself is often quicker: the app can open the pull request for you (*Remote library → + New → Propose for the library*). If you'd rather not, the details below help someone else add it.
+  - type: input
+    id: remote
+    attributes:
+      label: Brand and model
+      placeholder: Aqara Wireless Mini Switch (WXKG11LM)
+    validations:
+      required: true
+  - type: textarea
+    id: measurements
+    attributes:
+      label: Measurements (mm)
+      description: Outline (diameter, or width × height and corner radius), and where each button or printed symbol sits, measured from an edge.
+    validations:
+      required: true
+  - type: textarea
+    id: photo
+    attributes:
+      label: Photo
+      description: Straight from above, ideally with a ruler next to it. Drag the image in here.
+  - type: input
+    id: link
+    attributes:
+      label: Product page or datasheet

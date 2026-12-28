@@ -1,0 +1,122 @@
+{
+  "format": "label-maker-remote",
+  "version": 1,
+  "id": "ikea-bilresa",
+  "name": "IKEA BILRESA scroll wheel",
+  "brand": "IKEA",
+  "model": "BILRESA",
+  "source": "Measured with calipers 2026-10-30",
+  "notes": "Measured: body 44.4 x 69.4 mm, wheel 40 mm across and 1 mm below the top edge, lights 21.85 mm above the bottom edge and 4.5 mm apart. The three channel icons form a row with equal gaps, 2 mm below the lights; the grip dots sit on the wheel.",
+  "body": {
+    "shape": "stadium",
+    "w": 44.4,
+    "h": 69.4
+  },
+  "decor": [
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": -13.7,
+      "r": 20.3,
+      "style": "face"
+    },
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": -13.7,
+      "r": 20,
+      "style": "wheel"
+    },
+    {
+      "type": "circle",
+      "cx": -4.5,
+      "cy": 12.85,
+      "r": 0.45,
+      "style": "light"
+    },
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": 12.85,
+      "r": 0.45,
+      "style": "light"
+    },
+    {
+      "type": "circle",
+      "cx": 4.5,
+      "cy": 12.85,
+      "r": 0.45,
+      "style": "light"
+    }
+  ],
+  "ticks": [
+    {
+      "angle": 0
+    },
+    {
+      "angle": 180
+    },
+    {
+      "x": -22.2,
+      "y": 12.85,
+      "angle": 270
+    },
+    {
+      "x": 22.2,
+      "y": 12.85,
+      "angle": 90
+    }
+  ],
+  "gestures": [
+    "wheel",
+    "press",
+    "long",
+    "double"
+  ],
+  "buttons": [
+    {
+      "id": "ch1",
+      "name": "Channel 1",
+      "x": -4.5,
+      "y": 17.95,
+      "size": 6.2,
+      "icon": "bulb"
+    },
+    {
+      "id": "ch2",
+      "name": "Channel 2",
+      "x": 0,
+      "y": 17.95,
+      "size": 6.2,
+      "icon": "note"
+    },
+    {
+      "id": "ch3",
+      "name": "Channel 3",
+      "x": 4.5,
+      "y": 17.95,
+      "size": 6.2,
+      "icon": "curtains"
+    },
+    {
+      "id": "wheel",
+      "name": "Wheel grip",
+      "x": 0,
+      "y": -13.7,
+      "size": 37.2,
+      "icon": "grip_dots5",
+      "hit": 8,
+      "gestures": []
+    }
+  ],
+  "rows": [
+    {
+      "buttons": [
+        "ch1",
+        "ch2",
+        "ch3"
+      ],
+      "gap": 1.6
+    }
+  ]
+}

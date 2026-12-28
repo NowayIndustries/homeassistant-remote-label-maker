@@ -1,0 +1,174 @@
+{
+  "format": "label-maker-remote",
+  "version": 1,
+  "id": "hue-tap-dial",
+  "name": "Philips Hue Tap Dial",
+  "brand": "Philips Hue",
+  "model": "Tap Dial switch",
+  "source": "Measured with calipers 2026-10-30",
+  "notes": "Measured: 58.8 mm overall, 51 mm button disc, tactile dots 10 mm from the seams. Icons sit on the diagonal, 7.4 mm from the middle, between the dots and the centre.",
+  "body": {
+    "shape": "circle",
+    "d": 58.8,
+    "style": "ring"
+  },
+  "decor": [
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": 0,
+      "r": 25.5,
+      "style": "face"
+    },
+    {
+      "type": "line",
+      "x1": -25.5,
+      "y1": 0,
+      "x2": 25.5,
+      "y2": 0,
+      "style": "seam"
+    },
+    {
+      "type": "line",
+      "x1": 0,
+      "y1": -25.5,
+      "x2": 0,
+      "y2": 25.5,
+      "style": "seam"
+    },
+    {
+      "type": "circle",
+      "cx": -10,
+      "cy": -10,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 10,
+      "cy": -10.6,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 10,
+      "cy": -9.4,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": -10.6,
+      "cy": 9.4,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": -9.4,
+      "cy": 10,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": -10.6,
+      "cy": 10.6,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 9.4,
+      "cy": 9.4,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 10.6,
+      "cy": 9.4,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 9.4,
+      "cy": 10.6,
+      "r": 0.35,
+      "style": "tactile"
+    },
+    {
+      "type": "circle",
+      "cx": 10.6,
+      "cy": 10.6,
+      "r": 0.35,
+      "style": "tactile"
+    }
+  ],
+  "ticks": [
+    {
+      "angle": 0
+    },
+    {
+      "angle": 90
+    },
+    {
+      "angle": 180
+    },
+    {
+      "angle": 270
+    }
+  ],
+  "gestures": [
+    "press",
+    "hold"
+  ],
+  "buttons": [
+    {
+      "id": "1",
+      "name": "Button 1 (top left)",
+      "x": -5.233,
+      "y": -5.233,
+      "size": 6.5,
+      "icon": null
+    },
+    {
+      "id": "2",
+      "name": "Button 2 (top right)",
+      "x": 5.233,
+      "y": -5.233,
+      "size": 6.5,
+      "icon": null
+    },
+    {
+      "id": "3",
+      "name": "Button 3 (bottom left)",
+      "x": -5.233,
+      "y": 5.233,
+      "size": 6.5,
+      "icon": null
+    },
+    {
+      "id": "4",
+      "name": "Button 4 (bottom right)",
+      "x": 5.233,
+      "y": 5.233,
+      "size": 6.5,
+      "icon": null
+    },
+    {
+      "id": "dial",
+      "name": "Dial",
+      "x": 0,
+      "y": 0,
+      "size": 6,
+      "icon": null,
+      "hit": 3,
+      "gestures": [
+        "turn"
+      ]
+    }
+  ]
+}

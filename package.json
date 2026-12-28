@@ -1,0 +1,14 @@
+{
+  "name": "homeassistant-remote-label-maker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cuttable vinyl or 3D-printed icon labels for smart home remotes (wireless buttons, dimmers and switches), with a printable cheatsheet. Runs in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "build": "node tools/build.js",
+    "test": "node tools/build.js && node test/check.js",
+    "site": "node tools/build.js --site _site"
+  },
+  "engines": { "node": ">=20" }
+}

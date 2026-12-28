@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Open the label maker
+    url: https://nowayindustries.github.io/homeassistant-remote-label-maker/
+    about: The tool itself

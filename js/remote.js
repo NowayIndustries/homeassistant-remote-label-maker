@@ -1,0 +1,209 @@
+/* Remote definitions: cleaning and checking. Used by the app (imports, the remote editor), by
+ * tools/build.js and by CI, so a remote file is judged the same way everywhere.
+ *
+ * normalise(d) returns a new object with only the known fields, every number a real finite number
+ * and every string a string of bounded length. That matters because remote files come from other
+ * people (imports, pull requests) and their values end up inside the drawing: nothing but these
+ * cleaned values may reach the SVG.
+ *
+ * validate(d) returns { remote, errors, warnings }: errors make a remote unusable, warnings are
+ * worth a look (an icon off the body, a button over the edge).
+ */
+(function (root) {
+  'use strict';
+  const G = root.LM && root.LM.geom ? root.LM.geom : require('./geom.js');
+
+  const SHAPES = ['circle', 'roundrect', 'stadium', 'polygon'];
+  const BODY_STYLES = ['body', 'rim', 'ring'];
+  const DECOR_TYPES = ['circle', 'line', 'rect', 'path'];
+  const DECOR_STYLES = ['face', 'dimple', 'wheel', 'tactile', 'light', 'seam', 'print', 'body', 'rim', 'ring'];
+  const GESTURES = ['press', 'hold', 'double', 'long', 'turn', 'wheel'];
+  const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  const BUTTON_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+  const PATH_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]*$/;
+  // names that would reach Object.prototype when used as a key
+  const RESERVED = ['__proto__', 'constructor', 'prototype'];
+
+  class RemoteError extends Error {}
+  const fail = (msg) => { throw new RemoteError(msg); };
+
+  function num(v, where, { min = -1000, max = 1000, optional = false } = {}) {
+    if (v === undefined || v === null || v === '') {
+      if (optional) return undefined;
+      fail(`${where} is missing`);
+    }
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+    if (!Number.isFinite(n)) fail(`${where} must be a number`);
+    if (n < min || n > max) fail(`${where} must be between ${min} and ${max}`);
+    return n;
+  }
+  function str(v, where, { max = 200, optional = true } = {}) {
+    if (v === undefined || v === null) { if (optional) return undefined; fail(`${where} is missing`); }
+    if (typeof v !== 'string' && typeof v !== 'number') fail(`${where} must be text`);
+    return String(v).slice(0, max);
+  }
+  const oneOf = (v, list, where, def) => {
+    if (v === undefined || v === null) return def;
+    if (!list.includes(v)) fail(`${where} must be one of: ${list.join(', ')}`);
+    return v;
+  };
+  const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  const gestures = (v, where) => {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v)) fail(`${where} must be a list`);
+    return v.map((g, i) => oneOf(g, GESTURES, `${where}[${i}]`));
+  };
+
+  function normalise(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) fail('a remote must be a JSON object');
+    const id = str(d.id, '"id"', { max: 64, optional: false });
+    if (!ID_RE.test(id) || RESERVED.includes(id)) fail('"id" may only use lower-case letters, digits and dashes (e.g. "ikea-styrbar")');
+    const b = d.body;
+    if (!b || typeof b !== 'object') fail('"body" is missing');
+    const shape = oneOf(b.shape, SHAPES, 'body.shape');
+    if (!shape) fail('body.shape is missing');
+    const body = clean({ shape, style: oneOf(b.style, BODY_STYLES, 'body.style') });
+    if (shape === 'circle') body.d = num(b.d, 'body.d', { min: 5, max: 400 });
+    if (shape === 'roundrect' || shape === 'stadium') {
+      body.w = num(b.w, 'body.w', { min: 5, max: 400 });
+      body.h = num(b.h, 'body.h', { min: 5, max: 400 });
+    }
+    if (shape === 'roundrect') body.r = num(b.r, 'body.r', { min: 0, max: 200, optional: true }) || 0;
+    if (shape === 'polygon') {
+      if (!Array.isArray(b.points) || b.points.length < 3 || b.points.length > 2000) fail('body.points must list 3 or more [x, y] points');
+      body.points = b.points.map((p, i) => [num(p && p[0], `body.points[${i}][0]`), num(p && p[1], `body.points[${i}][1]`)]);
+    }
+    const decor = (Array.isArray(d.decor) ? d.decor : []).slice(0, 500).map((e, i) => {
+      const w = `decor[${i}]`;
+      const type = oneOf(e && e.type, DECOR_TYPES, `${w}.type`);
+      if (!type) fail(`${w}.type is missing`);
+      const style = oneOf(e.style, DECOR_STYLES, `${w}.style`);
+      if (type === 'circle') return clean({ type, cx: num(e.cx, `${w}.cx`), cy: num(e.cy, `${w}.cy`), r: num(e.r, `${w}.r`, { min: 0, max: 400 }), style });
+      if (type === 'line') return clean({ type, x1: num(e.x1, `${w}.x1`), y1: num(e.y1, `${w}.y1`), x2: num(e.x2, `${w}.x2`), y2: num(e.y2, `${w}.y2`), style });
+      if (type === 'rect') return clean({ type, x: num(e.x, `${w}.x`), y: num(e.y, `${w}.y`), w: num(e.w, `${w}.w`, { min: 0 }), h: num(e.h, `${w}.h`, { min: 0 }), r: num(e.r, `${w}.r`, { min: 0, optional: true }), style });
+      const pd = str(e.d, `${w}.d`, { max: 20000, optional: false });
+      if (!PATH_RE.test(pd)) fail(`${w}.d may only contain SVG path commands and numbers`);
+      return clean({ type, d: pd, style });
+    });
+    const ticks = (Array.isArray(d.ticks) ? d.ticks : []).slice(0, 32).map((t, i) => clean({
+      x: num(t && t.x, `ticks[${i}].x`, { optional: true }),
+      y: num(t && t.y, `ticks[${i}].y`, { optional: true }),
+      angle: num(t && t.angle, `ticks[${i}].angle`, { min: -360, max: 360, optional: true }) || 0,
+    }));
+    if (!Array.isArray(d.buttons) || !d.buttons.length) fail('"buttons" must list at least one button');
+    if (d.buttons.length > 64) fail('"buttons" may list at most 64 buttons');
+    const buttons = d.buttons.map((x, i) => {
+      const w = `buttons[${i}]`;
+      if (!x || typeof x !== 'object') fail(`${w} must be an object`);
+      const bid = str(x.id, `${w}.id`, { max: 40, optional: false });
+      if (!BUTTON_ID_RE.test(bid) || RESERVED.includes(bid)) fail(`${w}.id may only use letters, digits, "-" and "_"`);
+      let icon = x.icon === undefined || x.icon === null || x.icon === '' ? null : str(x.icon, `${w}.icon`, { max: 80 });
+      return clean({
+        id: bid,
+        name: str(x.name, `${w}.name`, { max: 60 }) || bid,
+        x: num(x.x, `${w}.x`), y: num(x.y, `${w}.y`),
+        size: num(x.size, `${w}.size`, { min: 1, max: 80 }),
+        icon,
+        hit: num(x.hit, `${w}.hit`, { min: 1, max: 100, optional: true }),
+        gestures: gestures(x.gestures, `${w}.gestures`),
+      });
+    });
+    const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, 16).map((r, i) => {
+      if (!r || !Array.isArray(r.buttons)) fail(`rows[${i}].buttons must be a list of button ids`);
+      return clean({ buttons: r.buttons.map((b2) => String(b2)), gap: num(r.gap, `rows[${i}].gap`, { min: 0, max: 50, optional: true }) });
+    });
+    return clean({
+      format: 'label-maker-remote',
+      version: 1,
+      id,
+      name: str(d.name, '"name"', { max: 80, optional: false }),
+      brand: str(d.brand, '"brand"', { max: 60 }),
+      model: str(d.model, '"model"', { max: 60 }),
+      source: str(d.source, '"source"', { max: 300 }),
+      notes: str(d.notes, '"notes"', { max: 1000 }),
+      contributor: str(d.contributor, '"contributor"', { max: 80 }),
+      body, decor, ticks,
+      gestures: gestures(d.gestures, '"gestures"') || ['press'],
+      buttons, rows,
+    });
+  }
+
+  /** knownIcon(id) says whether an icon id exists; pass null to skip that check. */
+  function validate(d, { knownIcon = null } = {}) {
+    const errors = [], warnings = [];
+    let remote = null;
+    try {
+      remote = normalise(d);
+    } catch (e) {
+      if (!(e instanceof RemoteError)) throw e;
+      return { remote: null, errors: [e.message], warnings };
+    }
+    const ids = new Set();
+    for (const b of remote.buttons) {
+      if (ids.has(b.id)) errors.push(`button id "${b.id}" is used twice`);
+      ids.add(b.id);
+      if (b.icon && knownIcon && !knownIcon(b.icon)) errors.push(`button "${b.id}": unknown icon "${b.icon}"`);
+      if (b.icon && b.icon.startsWith('custom:')) errors.push(`button "${b.id}": a remote cannot use a custom icon as its default`);
+    }
+    for (const [i, r] of remote.rows.entries()) for (const b of r.buttons) if (!ids.has(b)) errors.push(`rows[${i}] names button "${b}", which does not exist`);
+    let body = null;
+    try {
+      const R = root.LM && root.LM.render ? root.LM.render : require('./render.js');
+      body = R.bodyGeom(remote);
+      if (!body.length || G.area(body) < 1) errors.push('the body has no area');
+    } catch (e) { errors.push(`body: ${e.message}`); }
+    if (body && body.length && remote.body.shape === 'polygon') {
+      const raw = Math.abs(G.ringArea(remote.body.points));
+      if (Math.abs(raw - G.area(body)) > 0.01 * G.area(body)) errors.push('body.points: the outline crosses itself; list the points in order around the edge');
+    }
+    if (body && body.length) {
+      const [bx0, by0, bx1, by1] = G.bounds(body);
+      for (const [i, e] of remote.decor.entries()) {
+        const bb = e.type === 'circle' ? [e.cx - e.r, e.cy - e.r, e.cx + e.r, e.cy + e.r]
+          : e.type === 'line' ? [Math.min(e.x1, e.x2), Math.min(e.y1, e.y2), Math.max(e.x1, e.x2), Math.max(e.y1, e.y2)]
+            : e.type === 'rect' ? [e.x, e.y, e.x + e.w, e.y + e.h] : null;
+        if (bb && (bb[0] < bx0 - 5 || bb[1] < by0 - 5 || bb[2] > bx1 + 5 || bb[3] > by1 + 5)) warnings.push(`decor[${i}] reaches more than 5 mm beyond the body`);
+      }
+      const inside = (x, y) => {
+        let c = false;
+        for (const r of body) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+          const [xi, yi] = r[i], [xj, yj] = r[j];
+          if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+        }
+        return c;
+      };
+      for (const b of remote.buttons) if (!inside(b.x, b.y)) warnings.push(`button "${b.id}" is outside the body`);
+      const [x0, y0, x1, y1] = G.bounds(body);
+      if (Math.abs(x0 + x1) > 0.5 || Math.abs(y0 + y1) > 0.5) warnings.push('the body is not centred on (0, 0); coordinates are measured from the centre of the body');
+    }
+    if (!remote.source) warnings.push('"source" is empty: say where the measurements come from (calipers, datasheet, photo)');
+    if (!remote.ticks.length) warnings.push('no alignment ticks: the transfer tape will be hard to line up');
+    return { remote, errors, warnings };
+  }
+
+  /** Every value in the file must survive normalising unchanged: no unknown fields, no text where
+   * a number belongs, nothing cut short. Returns a list of problems (empty when the file is exact),
+   * so what a reviewer reads in a pull request is exactly what the site uses. */
+  function differences(raw, remote, path = '') {
+    const out = [];
+    const at = (k) => (path ? (typeof k === 'number' ? `${path}[${k}]` : `${path}.${k}`) : String(k));
+    if (Array.isArray(raw)) {
+      if (!Array.isArray(remote) || remote.length !== raw.length) return [`${path}: not used as written (too many entries?)`];
+      raw.forEach((v, i) => out.push(...differences(v, remote[i], at(i))));
+    } else if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(raw)) {
+        if (!remote || typeof remote !== 'object' || !Object.prototype.hasOwnProperty.call(remote, k)) out.push(`${at(k)}: unknown field`);
+        else out.push(...differences(raw[k], remote[k], at(k)));
+      }
+    } else if (raw !== remote) {
+      const short = (v) => { const j = JSON.stringify(v); return j && j.length > 40 ? `${j.slice(0, 37)}…` : j; };
+      out.push(`${path}: ${short(raw)} would be used as ${short(remote)}`);
+    }
+    return out;
+  }
+
+  const D = { normalise, validate, differences, RemoteError, GESTURES, SHAPES, DECOR_STYLES, RESERVED };
+  root.LM = root.LM || {};
+  root.LM.remote = D;
+  if (typeof module !== 'undefined') module.exports = D;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

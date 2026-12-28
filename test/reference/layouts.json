@@ -1,0 +1,15 @@
+{
+  "about": "Reference layouts for test/check.js. Each SVG here was made by the original Python generators (shapely); the browser tool must reproduce every icon in it. Path ids in the SVG map to button ids through 'paths'.",
+  "layouts": [
+    { "file": "e1810-goodnight.svg", "remote": "ikea-e1810", "buttons": { "left": { "icon": "goodnight" }, "right": { "icon": "house_off" } } },
+    { "file": "e1810-evening-morning.svg", "remote": "ikea-e1810", "buttons": { "left": { "icon": "evening_morning" }, "right": { "icon": "house_off" } } },
+    { "file": "e1810-panel.svg", "remote": "ikea-e1810", "buttons": { "left": { "icon": "panel_off" }, "right": { "icon": "panel_on" } } },
+    { "file": "styrbar-pendants.svg", "remote": "ikea-styrbar", "buttons": { "left": { "icon": "pendants_off" }, "right": { "icon": "pendants_on" } } },
+    { "file": "styrbar-evening.svg", "remote": "ikea-styrbar", "buttons": { "left": { "icon": "evening" }, "right": { "icon": "house_off" } } },
+    { "file": "styrbar-guests.svg", "remote": "ikea-styrbar", "buttons": { "left": { "icon": "guests" }, "right": { "icon": "house_off" } } },
+    { "file": "tapdial-media.svg", "remote": "hue-tap-dial", "buttons": { "1": { "icon": "play_pause" }, "2": { "icon": "subwoofer" }, "3": { "icon": "previous_double" }, "4": { "icon": "next_double" } },
+      "paths": { "1_play_pause": "1", "2_subwoofer": "2", "3_previous": "3", "4_next": "4" } },
+    { "file": "bilresa-modes.svg", "remote": "ikea-bilresa", "buttons": {},
+      "paths": { "lights": "ch1", "music": "ch2", "curtains": "ch3", "grip": "wheel" } }
+  ]
+}

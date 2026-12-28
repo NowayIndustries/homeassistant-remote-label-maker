@@ -1,0 +1,77 @@
+{
+  "format": "label-maker-remote",
+  "version": 1,
+  "id": "ikea-styrbar",
+  "name": "IKEA STYRBAR (E2001/E2002)",
+  "brand": "IKEA",
+  "model": "E2001/E2002",
+  "source": "Width measured 2026-10-30; corner radius estimated from photos",
+  "notes": "Width measured (72 mm). The corner radius (14 mm) and the sizes of IKEA's printed symbols are estimates from photos. Icons sit on IKEA's printed symbols.",
+  "body": {
+    "shape": "roundrect",
+    "w": 72,
+    "h": 72,
+    "r": 14
+  },
+  "decor": [
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": -25.9,
+      "r": 5.5,
+      "style": "dimple"
+    }
+  ],
+  "ticks": [
+    {
+      "angle": 0
+    },
+    {
+      "angle": 90
+    },
+    {
+      "angle": 180
+    },
+    {
+      "angle": 270
+    }
+  ],
+  "gestures": [
+    "press",
+    "hold"
+  ],
+  "buttons": [
+    {
+      "id": "top",
+      "name": "Top",
+      "x": 0,
+      "y": -25.9,
+      "size": 9,
+      "icon": "sun"
+    },
+    {
+      "id": "bottom",
+      "name": "Bottom",
+      "x": 0,
+      "y": 26.15,
+      "size": 6.5,
+      "icon": "sun"
+    },
+    {
+      "id": "left",
+      "name": "Left",
+      "x": -28.25,
+      "y": 0,
+      "size": 7.5,
+      "icon": null
+    },
+    {
+      "id": "right",
+      "name": "Right",
+      "x": 28.25,
+      "y": 0,
+      "size": 7.5,
+      "icon": null
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "format": "label-maker-remote",
+  "version": 1,
+  "id": "ikea-e1810",
+  "name": "IKEA TRÅDFRI remote (E1810, round)",
+  "brand": "IKEA",
+  "model": "E1810",
+  "source": "Measured with calipers 2026-10-30",
+  "notes": "Measured: outer 66.85 mm, button ring 61.25 mm, centre button 40 mm. Icon centres sit on IKEA's printed symbols, 8 mm from the outer edge, so an icon covers the print.",
+  "body": {
+    "shape": "circle",
+    "d": 66.85,
+    "style": "rim"
+  },
+  "decor": [
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": 0,
+      "r": 30.625,
+      "style": "face"
+    },
+    {
+      "type": "circle",
+      "cx": 0,
+      "cy": 0,
+      "r": 20,
+      "style": "face"
+    },
+    {
+      "type": "line",
+      "x1": 14.142,
+      "y1": 14.142,
+      "x2": 21.655,
+      "y2": 21.655,
+      "style": "seam"
+    },
+    {
+      "type": "line",
+      "x1": -14.142,
+      "y1": 14.142,
+      "x2": -21.655,
+      "y2": 21.655,
+      "style": "seam"
+    },
+    {
+      "type": "line",
+      "x1": 14.142,
+      "y1": -14.142,
+      "x2": 21.655,
+      "y2": -21.655,
+      "style": "seam"
+    },
+    {
+      "type": "line",
+      "x1": -14.142,
+      "y1": -14.142,
+      "x2": -21.655,
+      "y2": -21.655,
+      "style": "seam"
+    },
+    {
+      "type": "path",
+      "d": "M-1.6,-1.1 A2.1,2.1 0 1 0 1.6,-1.1 M0,-2.6 L0,-0.4",
+      "style": "print"
+    }
+  ],
+  "ticks": [
+    {
+      "angle": 45
+    },
+    {
+      "angle": 135
+    },
+    {
+      "angle": 225
+    },
+    {
+      "angle": 315
+    }
+  ],
+  "gestures": [
+    "press",
+    "hold"
+  ],
+  "buttons": [
+    {
+      "id": "top",
+      "name": "Top",
+      "x": 0,
+      "y": -25.425,
+      "size": 6.5,
+      "icon": "sun"
+    },
+    {
+      "id": "bottom",
+      "name": "Bottom",
+      "x": 0,
+      "y": 25.425,
+      "size": 5,
+      "icon": "sun"
+    },
+    {
+      "id": "left",
+      "name": "Left",
+      "x": -25.425,
+      "y": 0,
+      "size": 7.5,
+      "icon": null
+    },
+    {
+      "id": "right",
+      "name": "Right",
+      "x": 25.425,
+      "y": 0,
+      "size": 7.5,
+      "icon": null
+    },
+    {
+      "id": "centre",
+      "name": "Centre",
+      "x": 0,
+      "y": 0,
+      "size": 9,
+      "icon": null,
+      "hit": 12,
+      "gestures": [
+        "press",
+        "double"
+      ]
+    }
+  ]
+}
