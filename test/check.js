@@ -6,6 +6,7 @@
  * 2. Every STL is watertight.
  * 3. "Make cuttable" removes the cutting warnings from a sample of MDI icons.
  * 4. Hostile remote files are refused or cleaned before they can reach the drawing.
+ * 5. Project files for AI agents: the agents.md example, the schema and the checker agree.
  */
 'use strict';
 const fs = require('fs');
@@ -134,6 +135,106 @@ if (D.differences(base, D.normalise(base)).length) fail('a clean remote file is 
 const named = D.normalise({ ...base, name: '<img src=x onerror=alert(1)>' });
 const html = R.cheatsheetCard({ name: '<b>x</b>', buttons: { top: { actions: { press: '<script>' } } } }, named);
 if (/<img|<script|<b>/.test(html)) fail('markup in names or actions is not escaped'); else console.log('  escaped: markup in names and actions');
+
+// 5. Project files from AI agents (agents.md): the example imports cleanly, the schema and the
+//    checker agree, and a hostile or careless project is refused with the field named.
+console.log('\n5. Project files for agents');
+I.loadMdi();
+/** Enough of JSON Schema for project.schema.json: type, const, enum, min/max, lengths, pattern,
+ * properties, required, additionalProperties, items, propertyNames. Returns a list of problems. */
+function schemaErrors(schema, v, at = '$') {
+  const out = [];
+  const types = [].concat(schema.type || []);
+  const typeOf = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x);
+  if (types.length && !types.some((t) => typeOf(v) === t || (t === 'integer' && Number.isInteger(v)))) return [`${at}: should be ${types.join(' or ')}`];
+  if ('const' in schema && v !== schema.const) out.push(`${at}: should be ${JSON.stringify(schema.const)}`);
+  if (typeof v === 'number') {
+    if (schema.minimum != null && v < schema.minimum) out.push(`${at}: below ${schema.minimum}`);
+    if (schema.maximum != null && v > schema.maximum) out.push(`${at}: above ${schema.maximum}`);
+  }
+  if (typeof v === 'string') {
+    if (schema.maxLength != null && v.length > schema.maxLength) out.push(`${at}: too long`);
+    if (schema.minLength != null && v.length < schema.minLength) out.push(`${at}: too short`);
+    if (schema.pattern && !new RegExp(schema.pattern).test(v)) out.push(`${at}: does not match ${schema.pattern}`);
+  }
+  if (Array.isArray(v)) {
+    if (schema.maxItems != null && v.length > schema.maxItems) out.push(`${at}: too many items`);
+    if (schema.items) v.forEach((x, i) => out.push(...schemaErrors(schema.items, x, `${at}[${i}]`)));
+  } else if (v && typeof v === 'object') {
+    for (const k of schema.required || []) if (!(k in v)) out.push(`${at}.${k}: required`);
+    for (const [k, x] of Object.entries(v)) {
+      if (schema.propertyNames && schemaErrors(schema.propertyNames, k).length) out.push(`${at}: bad key ${k}`);
+      if (schema.properties && schema.properties[k]) out.push(...schemaErrors(schema.properties[k], x, `${at}.${k}`));
+      else if (schema.additionalProperties === false) out.push(`${at}.${k}: not allowed`);
+      else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') out.push(...schemaErrors(schema.additionalProperties, x, `${at}.${k}`));
+    }
+  }
+  return out;
+}
+const schema = D.projectSchema({ remoteIds: Object.keys(remotes) });
+const checkOpts = { remotes, knownIcon };
+const agentsMd = fs.readFileSync(path.join(ROOT, 'agents.md'), 'utf8');
+const exampleText = (agentsMd.match(/```json\n([\s\S]*?)```/) || [])[1];
+if (!exampleText) fail('agents.md has no ```json example');
+else {
+  const ex = JSON.parse(exampleText);
+  const c = D.checkProject(ex, checkOpts);
+  const s = schemaErrors(schema, ex);
+  if (c.errors.length || c.warnings.length) fail(`the agents.md example does not import cleanly: ${[...c.errors, ...c.warnings][0]}`);
+  else if (s.length) fail(`the agents.md example does not match the schema: ${s[0]}`);
+  else console.log('  agents.md example: matches the schema and imports cleanly');
+}
+// the import link in agents.md is the published site of this repository
+require(path.join(ROOT, 'js/config.js'));
+const [owner, repoName] = globalThis.LM_CONFIG.repo.split('/');
+const pages = `https://${owner.toLowerCase()}.github.io/${repoName}/#import`;
+if (!agentsMd.includes(pages)) fail(`agents.md does not link to ${pages}`);
+// remote ids and icon ids named in agents.md exist
+for (const m of agentsMd.matchAll(/"remote": "([^"]+)"/g)) if (!remotes[m[1]]) fail(`agents.md names an unknown remote ${m[1]}`);
+// the demo project passes the same check
+require(path.join(ROOT, 'examples/demo.js'));
+const demo = D.checkProject(globalThis.LM_EXAMPLE, checkOpts);
+if (demo.errors.length || schemaErrors(schema, globalThis.LM_EXAMPLE).length) fail(`the demo project is refused: ${demo.errors[0] || schemaErrors(schema, globalThis.LM_EXAMPLE)[0]}`);
+// careless and hostile projects: refused by the checker AND by the schema, and the message names the place
+const good = JSON.parse(exampleText);
+const projectCases = [
+  ['unknown remote', (p) => { p.labels[0].remote = 'ikea-e9999'; }, 'labels[0] "Living room".remote'],
+  ['remote id constructor', (p) => { p.labels[0].remote = 'constructor'; }, '.remote'],
+  ['unknown button', (p) => { p.labels[0].buttons.middle = { icon: 'sun' }; }, 'buttons.middle'],
+  ['button id __proto__', (p) => { p.labels[0].buttons = JSON.parse('{"__proto__": {"icon": "sun"}}'); }, 'buttons.__proto__'],
+  ['unknown icon', (p) => { p.labels[0].buttons.top.icon = 'mdi:not-a-real-icon-xyz'; }, 'buttons.top.icon'],
+  ['markup in an icon', (p) => { p.labels[0].buttons.top.icon = '"><script>'; }, 'buttons.top.icon'],
+  ['number as text', (p) => { p.labels[0].buttons.top.size = '9'; }, 'buttons.top.size'],
+  ['size out of range', (p) => { p.labels[0].scale = 5000; }, '.scale'],
+  ['gesture the button lacks', (p) => { p.labels[0].buttons.top.actions.double = 'x'; }, 'buttons.top.actions.double'],
+  ['made-up gesture', (p) => { p.labels[0].buttons.top.actions.swipe = 'x'; }, 'actions.swipe'],
+  ['labels missing', (p) => { delete p.labels; }, 'labels'],
+  ['wrong format', (p) => { p.format = 'label-maker-remote'; }, 'format'],
+];
+// these depend on the library (which remote has which buttons and gestures), so only the checker can see them
+const LIBRARY_ONLY = ['unknown remote', 'remote id constructor', 'unknown button', 'button id __proto__', 'unknown icon', 'gesture the button lacks'];
+for (const [name, mutate, place] of projectCases) {
+  const p = JSON.parse(JSON.stringify(good));
+  mutate(p);
+  const { errors } = D.checkProject(p, checkOpts);
+  const schemaRefuses = schemaErrors(schema, JSON.parse(JSON.stringify(p))).length > 0;
+  if (!errors.length) fail(`project with ${name}: accepted`);
+  else if (!errors.some((e) => e.includes(place))) fail(`project with ${name}: the message does not name ${place}: ${errors[0]}`);
+  else if (!schemaRefuses && !LIBRARY_ONLY.includes(name)) fail(`project with ${name}: the schema accepts it`);
+  else console.log(`  refused: ${name} (${errors[0]})`);
+}
+// the generated data for agents is current (CI runs the build first)
+for (const f of ['remotes.json', 'icons.json', 'project.schema.json']) if (!fs.existsSync(path.join(ROOT, f))) fail(`${f} is missing: run node tools/build.js`);
+if (fs.existsSync(path.join(ROOT, 'remotes.json'))) {
+  const lib = JSON.parse(fs.readFileSync(path.join(ROOT, 'remotes.json'), 'utf8'));
+  if (lib.remotes.map((r) => r.id).sort().join() !== Object.keys(remotes).sort().join()) fail('remotes.json does not match remotes/*.json: run node tools/build.js');
+  else console.log(`  remotes.json: ${lib.remotes.length} remotes, matches the library`);
+}
+if (fs.existsSync(path.join(ROOT, 'project.schema.json')) && JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'project.schema.json'), 'utf8')).properties) !== JSON.stringify(schema.properties)) {
+  // only the remote ids in a description can differ by order; compare without them
+  const strip = (o) => JSON.stringify(o).replace(/remotes\.json \([^)]*\)/, '');
+  if (strip(JSON.parse(fs.readFileSync(path.join(ROOT, 'project.schema.json'), 'utf8')).properties) !== strip(schema.properties)) fail('project.schema.json is out of date: run node tools/build.js');
+}
 
 console.log(bad ? `\n${bad} problem(s)` : '\nall passed');
 process.exit(bad ? 1 : 0);

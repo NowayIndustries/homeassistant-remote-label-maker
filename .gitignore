@@ -4,3 +4,6 @@ _site/
 previews/
 node_modules/
 .DS_Store
+/remotes.json
+/icons.json
+/project.schema.json

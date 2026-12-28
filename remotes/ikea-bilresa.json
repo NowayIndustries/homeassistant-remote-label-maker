@@ -76,7 +76,7 @@
   "buttons": [
     {
       "id": "ch1",
-      "name": "Channel 1",
+      "name": "Channel 1 (left)",
       "x": -4.5,
       "y": 17.95,
       "size": 6.2,
@@ -84,7 +84,7 @@
     },
     {
       "id": "ch2",
-      "name": "Channel 2",
+      "name": "Channel 2 (middle)",
       "x": 0,
       "y": 17.95,
       "size": 6.2,
@@ -92,7 +92,7 @@
     },
     {
       "id": "ch3",
-      "name": "Channel 3",
+      "name": "Channel 3 (right)",
       "x": 4.5,
       "y": 17.95,
       "size": 6.2,

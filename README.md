@@ -4,6 +4,7 @@ Icon labels for smart home remotes, the wireless buttons, dimmers and switches y
 
 <p align="center">
   <a href="https://nowayindustries.github.io/homeassistant-remote-label-maker/"><img alt="Open the label maker" src="https://img.shields.io/badge/Open_the_label_maker-2f6df6?style=for-the-badge&logo=homeassistant&logoColor=white"></a>
+  <a href="#use-it-with-an-ai-agent"><img alt="Use it with an AI agent" src="https://img.shields.io/badge/Use_with_an_AI_agent-555?style=for-the-badge"></a>
 </p>
 
 **→ [nowayindustries.github.io/homeassistant-remote-label-maker](https://nowayindustries.github.io/homeassistant-remote-label-maker/)**
@@ -21,6 +22,11 @@ Everything runs in your browser. Nothing is uploaded and there is no account; yo
 - **Re-import:** the layout JSON and the cut SVG both carry the whole layout; open either again to keep tweaking.
 - **Keyboard:** everything works without a mouse. Press <kbd>?</kbd> in the app for the shortcuts.
 
+## Use it with an AI agent
+Your own AI agent (Claude, ChatGPT, …) can make a first version of your labels, for example from the remotes and automations in your Home Assistant. In the app, click **Use with an AI agent**, copy the prompt and give it to your agent. It reads [agents.md](agents.md) and writes a project file; you paste or choose that file in the same dialog (or open [the import page](https://nowayindustries.github.io/homeassistant-remote-label-maker/#import)), then check and finish the labels.
+
+The site stays static: the agent fetches the instructions and data (`agents.md`, `remotes.json`, `icons.json`, `project.schema.json`) like any web page, and this page never contacts it. A file with mistakes is refused with a list of what is wrong and where, which you can hand back to the agent.
+
 ## Running it yourself
 It is a static site: no server code, no database, no tracking. To run it locally (needs [Node.js](https://nodejs.org/), nothing to install):
 
@@ -28,7 +34,7 @@ It is a static site: no server code, no database, no tracking. To run it locally
 npm start
 ```
 
-Then open http://127.0.0.1:8768. `npm start` builds the remote library (`remotes/remotes.js`) and serves the folder. Any static web server works after `node tools/build.js`.
+Then open http://127.0.0.1:8768. `npm start` builds the remote library (`remotes/remotes.js`, plus the data for agents: `remotes.json`, `icons.json`, `project.schema.json`) and serves the folder. Any static web server works after `node tools/build.js`.
 
 To host your own copy, fork this repository and turn on GitHub Pages (*Settings → Pages → Source: GitHub Actions*); the workflow in `.github/workflows/ci.yml` builds and publishes it. Change `repo` in `js/config.js` so *Propose for the library* points at your fork.
 

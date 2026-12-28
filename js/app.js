@@ -31,22 +31,23 @@
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
   };
   const text = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
-  const ICON_ID = /^(?:(?:mdi|custom):)?[A-Za-z0-9_-]{1,80}$/;
+  const ICON_ID = D.ICON_ID;
 
   function normaliseLabel(l) {
     const out = { id: typeof l.id === 'string' && /^[\w-]{1,64}$/.test(l.id) ? l.id : uid(), name: text(l.name, 80) || 'Untitled', remote: text(l.remote != null ? l.remote : l.device, 64) };   // "device": files from before the rename to "remote"
-    out.scale = numOr(l.scale, 100, 10, 400);
-    if (l.lineWeight != null) out.lineWeight = numOr(l.lineWeight, I.SW, 0.1, 3);
+    const L = D.LIMITS;
+    out.scale = numOr(l.scale, 100, ...L.scale);
+    if (l.lineWeight != null) out.lineWeight = numOr(l.lineWeight, I.SW, ...L.lineWeight);
     out.buttons = {};
     for (const [k, b] of Object.entries(l.buttons && typeof l.buttons === 'object' ? l.buttons : {}).slice(0, 64)) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || D.RESERVED.includes(k) || !b || typeof b !== 'object') continue;
       const s = {};
       if (b.icon === null || b.icon === '') s.icon = null;
       else if (typeof b.icon === 'string' && ICON_ID.test(b.icon)) s.icon = b.icon;
-      if (b.size != null) s.size = numOr(b.size, undefined, 0.5, 120);
-      for (const key of ['dx', 'dy']) if (b[key] != null) s[key] = numOr(b[key], 0, -100, 100);
-      if (b.rotate != null) s.rotate = numOr(b.rotate, 0, -360, 360);
-      if (b.sw != null) s.sw = numOr(b.sw, I.SW, 0.1, 3);
+      if (b.size != null) s.size = numOr(b.size, undefined, ...L.size);
+      for (const key of ['dx', 'dy']) if (b[key] != null) s[key] = numOr(b[key], 0, ...L[key]);
+      if (b.rotate != null) s.rotate = numOr(b.rotate, 0, ...L.rotate);
+      if (b.sw != null) s.sw = numOr(b.sw, I.SW, ...L.sw);
       if (b.mirror) s.mirror = true;
       if (b.cuttable != null) s.cuttable = !!b.cuttable;
       if (b.actions && typeof b.actions === 'object') {
@@ -346,7 +347,7 @@
     const j = bs.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1);
     if (bs[j]) { bs[j].focus(); e.preventDefault(); }
   });
-  $('#btn-example').addEventListener('click', () => importProject(clone(window.LM_EXAMPLE), true));
+  $('#btn-example').addEventListener('click', () => importProject(clone(window.LM_EXAMPLE), true).catch((err) => importFailed(err, 'the example')));
   $('#project-name').addEventListener('input', (e) => { project.name = text(e.target.value, 80); changed({ sidebar: false, stage: false }); });
 
   // --- Stage -----------------------------------------------------------------------------
@@ -904,7 +905,7 @@
   async function importFiles(files) {
     for (const f of files) {
       if (f.size > 20e6) { toast(`${f.name} is too large to import`, { error: true }); continue; }
-      try { await importText(await f.text(), f.name); } catch (err) { toast(`Could not import ${f.name}: ${err.message}`, { error: true }); }
+      try { if (await importText(await f.text(), f.name)) importDone(); } catch (err) { importFailed(err, f.name); }
     }
   }
   $('#file-input').addEventListener('change', async (e) => { await importFiles([...e.target.files]); e.target.value = ''; });
@@ -918,21 +919,102 @@
     importFiles([...e.dataTransfer.files]);
   });
 
+  // --- Use with an AI agent ------------------------------------------------------------------
+  // The agent reads agents.md and writes a project file; the person pastes or chooses it here.
+  // Everything goes through importText, with the same checks as any other file.
+
+  /** Where agents can read the instructions: this site when it is public, else the published one. */
+  function publicBase() {
+    if (location.protocol === 'https:' && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) return new URL('.', location.href).href;
+    const [owner, repo] = (CONFIG.repo || '').split('/');
+    return owner && repo ? `https://${owner.toLowerCase()}.github.io/${repo}/` : new URL('.', location.href).href;
+  }
+  const agentDlg = $('#agent-dialog');
+  function openAgent({ importStep = false } = {}) {
+    const base = publicBase();
+    $('#agent-prompt').value = `Read ${base}agents.md, look at my remotes and their automations in Home Assistant, and make me a label project file to import at ${base}#import.`;
+    $('#agent-copy').textContent = 'Copy prompt';
+    $('#agent-err').innerHTML = '';
+    $('#agent-import-step').hidden = !importStep;
+    if (!agentDlg.open) agentDlg.showModal();
+    (importStep ? $('#agent-file') : $('#agent-copy')).focus();
+  }
+  function showImportStep() { $('#agent-import-step').hidden = false; }
+  $('#btn-agent').addEventListener('click', () => openAgent());
+  $('#agent-copy').addEventListener('click', async () => {
+    const t = $('#agent-prompt');
+    try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); }
+    $('#agent-copy').textContent = 'Copied ✓';
+    showImportStep();
+    toast('Prompt copied. Give it to your agent, then import its file below.');
+  });
+  $('#agent-skip').addEventListener('click', () => { showImportStep(); $('#agent-paste').focus(); });
+  $('#agent-file').addEventListener('click', () => $('#file-input').click());
+  $('#agent-import').addEventListener('click', () => importPasted($('#agent-paste').value));
+  $('#agent-clip').addEventListener('click', async () => {
+    let txt;
+    try { txt = await navigator.clipboard.readText(); } catch (e) {
+      return importFailed(new ImportError(['the browser did not allow reading the clipboard. Paste into the box with ' + (isMac ? '⌘V' : 'Ctrl+V') + ' instead.']), 'clipboard');
+    }
+    $('#agent-paste').value = txt;
+    importPasted(txt);
+  });
+  async function importPasted(txt) {
+    $('#agent-err').innerHTML = '';
+    if (!txt.trim()) return importFailed(new ImportError(['nothing to import: paste the project file into the box first.']), 'pasted text');
+    // agents often wrap the file in a Markdown code block: take what is inside
+    // or put a sentence before or after it: take from the first { to the last }
+    const m = txt.match(/```(?:json)?\s*([\s\S]*?)```/);
+    let body = m ? m[1] : txt;
+    if (!/^\s*[{<]/.test(body) && body.includes('{')) body = body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1);
+    try { if (await importText(body, 'pasted text')) importDone(); } catch (err) { importFailed(err, 'pasted text'); }
+  }
+  /** After a successful import from the agent dialog: close it, keep the message visible. */
+  function importDone() {
+    if (!agentDlg.open) return;
+    agentDlg.close();
+    $('#agent-paste').value = '';
+    const t = $('#toast');
+    if (t.parentNode !== document.body) document.body.appendChild(t);
+  }
+  function importFailed(err, name) {
+    const problems = err.problems || [err.message];
+    if (agentDlg.open) {
+      showImportStep();
+      $('#agent-err').innerHTML = `<li>Could not import ${esc(name)}. ${problems.length > 1 ? `${problems.length} problems` : 'The problem'} (you can give ${problems.length > 1 ? 'these' : 'this'} to your agent):</li>` +
+        problems.map((x) => `<li class="problem">${esc(x)}</li>`).join('');
+      return;
+    }
+    toast(`Could not import ${name}: ${err.message}`, { error: true });
+  }
+  const drop = $('#agent-drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
+  /** #import in the address opens the dialog on the import area (the link agents.md gives out). */
+  function handleHash() {
+    if (location.hash !== '#import') return;
+    history.replaceState(null, '', location.pathname + location.search);
+    openAgent({ importStep: true });
+  }
+  window.addEventListener('hashchange', handleHash);
+
   async function importText(txt, name) {
     let data;
     if (/^\s*</.test(txt)) {
       const doc = new DOMParser().parseFromString(txt, 'image/svg+xml');
       const meta = doc.querySelector('metadata#label-maker-layout');
       if (!meta) {
-        if (!(await ask(`${name} is not a cut file made by this tool. Add it as a custom icon?`, 'Add as icon'))) return;
-        return addCustomIcons([svgToIcon(txt, name.replace(/\.svg$/i, ''))]);
+        if (!(await ask(`${name} is not a cut file made by this tool. Add it as a custom icon?`, 'Add as icon'))) return null;
+        addCustomIcons([svgToIcon(txt, name.replace(/\.svg$/i, ''))]);
+        return true;
       }
       data = JSON.parse(meta.textContent);
     } else {
-      data = JSON.parse(txt);
+      try { data = JSON.parse(txt); } catch (e) { throw new ImportError([`not valid JSON (${e.message}). Give the file exactly as the agent wrote it, without other text around it.`]); }
     }
     if (!data || typeof data !== 'object') throw new Error('not a label, project or remote file');
-    if (data.format === 'label-maker-project') return importProject(data);
+    if (data.format === 'label-maker-project' || Array.isArray(data.labels)) return importProject(data);
     if (data.format === 'label-maker-layout') return importLayout(data);
     if (data.format === 'label-maker-remote' || data.format === 'label-maker-device' || (data.body && data.buttons)) return importRemote(data);
     throw new Error('not a label, project or remote file');
@@ -961,13 +1043,26 @@
     current = lab.id; selected = firstButton(lab);
     changed({ inspector: true });
     toast(`Imported "${lab.name}"`, { undoable: true });
+    return true;
+  }
+  /** An import that was refused, with every problem in words that can be handed back to whoever made the file. */
+  class ImportError extends Error {
+    constructor(problems) {
+      super(problems.length === 1 ? problems[0] : `${problems.length} problems in the file. First: ${problems[0]}`);
+      this.problems = problems;
+    }
   }
   async function importProject(data, quiet) {
+    // check first, and say exactly what is wrong: an AI agent's file may have no other checker
+    const usesMdiIcons = JSON.stringify(data.labels || []).includes('"mdi:');
+    if (usesMdiIcons && !I.mdiReady()) { try { await I.loadMdi(); } catch (e) { /* offline: check MDI names later */ } }
+    const check = D.checkProject(data, { remotes: remotes(), knownIcon });
+    if (check.errors.length) throw new ImportError(check.errors);
     const p = normaliseProject(data);
     let replace = true;
     if (project.labels.length && !quiet) {
       const choice = await ask(`Import "${p.name}" (${p.labels.length} labels). Replace the current project (${project.labels.length} labels) or add the labels to it?`, 'Replace', 'Add to current', { focus: 'other' });
-      if (choice === null) return;
+      if (choice === null) return null;
       replace = choice;
     }
     commitHist();
@@ -980,7 +1075,9 @@
     selected = firstButton(label());
     changed({ inspector: true });
     commitHist();
-    toast(`Imported "${p.name}"`, { undoable: !quiet || hpos > 0 });
+    const w = check.warnings;
+    toast(`Imported "${p.name}"${w.length ? `. Ignored: ${w[0]}${w.length > 1 ? ` (and ${w.length - 1} more)` : ''}` : ''}`, { undoable: !quiet || hpos > 0 });
+    return true;
   }
   function importRemote(dev) {
     const d = adoptRemote(dev);
@@ -1389,5 +1486,6 @@
   ensureMdi();
   renderAll();
   updateUndoButtons();
+  handleHash();
   window.LM.app = { get project() { return project; }, importText, svgToIcon, addCustomIcons, normaliseLabel, sanitiseSvg };
 })();

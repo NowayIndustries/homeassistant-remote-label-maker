@@ -9,6 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'">
 <meta name="description" content="Make cuttable vinyl or 3D-printed icon labels for smart home remotes (wireless buttons, dimmers and switches), with a printable cheatsheet. Runs entirely in the browser.">
 <title>Remote label maker</title>
+<link rel="alternate" type="text/markdown" href="agents.md" title="Instructions for AI agents">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -20,6 +21,7 @@
     <div class="top-actions">
       <button id="btn-undo" type="button" aria-label="Undo" disabled>↶</button>
       <button id="btn-redo" type="button" aria-label="Redo" disabled>↷</button>
+      <button id="btn-agent" type="button" title="Let your own AI agent make a first version, then import it here">Use with an AI agent</button>
       <button id="btn-import" type="button">Import…</button>
       <button id="btn-export-project" type="button">Export project</button>
       <button id="btn-cheatsheet" type="button" class="primary">Cheatsheet</button>
@@ -40,6 +42,7 @@
       <p class="hint small-hint">Pick a remote to start a label for it.</p>
       <ul id="remote-list" class="list remotes" aria-label="Remote library"></ul>
     </section>
+    <p class="hint agent-note">AI agents: read <a href="agents.md">agents.md</a> to make a project file for the person you help.</p>
   </aside>
 
   <main class="stage" id="preview-wrap" tabindex="-1">
@@ -116,6 +119,7 @@
         <li><b>Add a label</b> for each remote: pick its model in the remote library.</li>
         <li><b>Pick a button</b> in the list on the right, or click it on the drawing, then choose its icon and write what it does. Every button starts with a sensible icon size for its remote. Position, rotation and other fine-tuning are under <i>Position and fine-tuning</i>. The label's name, remote and the size of all icons at once are behind the ✎ button next to the label on the left. Drag an icon to nudge it.</li>
         <li><b>Write what each button does</b>: that goes on the cheatsheet.</li>
+        <li><b>Or let an AI agent start:</b> <i>Use with an AI agent</i> gives a prompt for your own agent, which can draft the labels from your Home Assistant. Import its file in the same dialog, then check it here.</li>
         <li><b>Download</b> the cut file for a Cricut (1:1 in mm, with alignment ticks and gray calibration marks that are not cut) or an STL to 3D print.</li>
       </ol>
       <p><b>Icons:</b> built-in icons are drawn for vinyl. The MDI tab has every Material Design Icon, with the same names as <code>mdi:…</code> in Home Assistant. Under Custom you can upload or paste your own SVG. <i>Make cuttable</i> (on by default for MDI and custom icons) cleans them up for cutting at their real size.</p>
@@ -137,6 +141,32 @@
         <tr><td><kbd>?</kbd></td><td>this help</td></tr>
       </table>
       <p><b>Before cutting:</b> do a test cut and check the 10 mm square. Warnings under the drawing point at thin parts, small holes to weed and icons over the edge.</p>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="agent-dialog" class="agent-dialog" aria-labelledby="agent-dialog-title">
+  <form method="dialog" class="dlg">
+    <header><h2 id="agent-dialog-title">Use with an AI agent</h2><button type="button" data-close class="x" aria-label="Close">×</button></header>
+    <div class="agent">
+      <section id="agent-prompt-step">
+        <p>Your own AI agent (Claude, ChatGPT, …) can make a first version of your labels, for example from the remotes and automations in your Home Assistant. Give it this prompt, then import what it makes here to check and finish it. This page sends nothing anywhere.</p>
+        <label for="agent-prompt" class="flabel">Prompt for your agent</label>
+        <textarea id="agent-prompt" rows="4" readonly></textarea>
+        <div class="row-btns"><button type="button" class="primary" id="agent-copy">Copy prompt</button><button type="button" class="link" id="agent-skip">I already have a file from my agent</button></div>
+      </section>
+      <section id="agent-import-step" hidden>
+        <h3>Import what your agent made</h3>
+        <label for="agent-paste" class="flabel">Paste the project file (JSON)</label>
+        <textarea id="agent-paste" rows="7" spellcheck="false" placeholder='{ "format": "label-maker-project", … }'></textarea>
+        <div class="row-btns">
+          <button type="button" class="primary" id="agent-import">Import</button>
+          <button type="button" id="agent-clip">Paste from clipboard</button>
+          <button type="button" id="agent-file">Choose file…</button>
+        </div>
+        <div class="drop-zone" id="agent-drop">…or drop the file here</div>
+        <ul class="err" id="agent-err" aria-live="polite"></ul>
+      </section>
     </div>
   </form>
 </dialog>

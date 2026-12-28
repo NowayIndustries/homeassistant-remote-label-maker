@@ -202,7 +202,167 @@
     return out;
   }
 
-  const D = { normalise, validate, differences, RemoteError, GESTURES, SHAPES, DECOR_STYLES, RESERVED };
+
+  // --- Projects (what an AI agent or another person hands over to import) ---------------------
+
+  /** The limits of a label's settings. The page clamps to these, the checker reports values outside
+   * them, and the JSON Schema for agents is generated from them, so the three always agree. */
+  const LIMITS = {
+    scale: [10, 400], lineWeight: [0.1, 3],
+    size: [0.5, 120], dx: [-100, 100], dy: [-100, 100], rotate: [-360, 360], sw: [0.1, 3],
+  };
+  const TEXT = { projectName: 80, labelName: 80, action: 300 };
+  const MAX = { labels: 500, buttons: 64 };
+  const ICON_ID = /^(?:(?:mdi|custom):)?[A-Za-z0-9_-]{1,80}$/;
+  const LABEL_FIELDS = ['id', 'name', 'remote', 'device', 'scale', 'lineWeight', 'buttons'];
+  const BUTTON_FIELDS = ['icon', 'size', 'dx', 'dy', 'rotate', 'sw', 'mirror', 'cuttable', 'actions'];
+
+  /**
+   * Check a project file before it is imported, and say exactly what is wrong, in words a person
+   * can hand back to the agent that wrote it: `labels[1] "Kitchen" › buttons.top.icon: …`.
+   * Errors block the import; warnings are things that are ignored or cut short.
+   *   opts.remotes:   { [id]: remote } the library the page knows
+   *   opts.knownIcon: (id) => boolean
+   */
+  function checkProject(p, { remotes = {}, knownIcon = () => true } = {}) {
+    const errors = [], warnings = [];
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const json = (v) => { const j = JSON.stringify(v); return j && j.length > 40 ? `${j.slice(0, 37)}…` : j; };
+    if (!isObj(p)) return { errors: ['the file is not a JSON object'], warnings };
+    if (p.format !== 'label-maker-project') errors.push(`format: must be "label-maker-project", not ${json(p.format)}`);
+    if (p.version != null && p.version !== 1) errors.push(`version: must be 1, not ${json(p.version)}`);
+    if (p.name != null && typeof p.name !== 'string') errors.push(`name: must be text, not ${json(p.name)}`);
+    else if (p.name && p.name.length > TEXT.projectName) warnings.push(`name: longer than ${TEXT.projectName} characters, cut short`);
+    for (const k of Object.keys(p)) if (!['format', 'version', 'name', 'labels', 'remotes', 'devices', 'icons'].includes(k)) warnings.push(`${k}: unknown field, ignored`);
+
+    // remotes that come with the file join the library for this check
+    const lib = Object.assign(Object.create(null), remotes);
+    const ownRemotes = p.remotes != null ? p.remotes : p.devices;
+    if (ownRemotes != null && !Array.isArray(ownRemotes)) errors.push('remotes: must be a list');
+    else for (const [i, raw] of (ownRemotes || []).entries()) {
+      const r = validate(raw, { knownIcon });
+      for (const e of r.errors) errors.push(`remotes[${i}]: ${e}`);
+      if (r.remote && !r.errors.length) lib[r.remote.id] = r.remote;
+    }
+    const iconIds = new Set();
+    if (p.icons != null && !Array.isArray(p.icons)) errors.push('icons: must be a list');
+    else for (const [i, c] of (p.icons || []).entries()) {
+      if (!isObj(c) || typeof c.id !== 'string' || !/^[\w-]{1,40}$/.test(c.id)) errors.push(`icons[${i}].id: must be text of letters, digits, - or _ (at most 40)`);
+      else if (typeof c.d !== 'string' || !c.d.trim()) errors.push(`icons[${i}].d: must be SVG path data`);
+      else iconIds.add(c.id);
+    }
+    const iconOk = (id) => (id.startsWith('custom:') ? iconIds.has(id.slice(7)) || knownIcon(id) : knownIcon(id));
+
+    if (!Array.isArray(p.labels)) { errors.push('labels: must be a list of labels'); return { errors, warnings }; }
+    if (p.labels.length > MAX.labels) errors.push(`labels: at most ${MAX.labels} labels`);
+    for (const [i, l] of p.labels.slice(0, MAX.labels).entries()) {
+      let at = `labels[${i}]`;
+      if (!isObj(l)) { errors.push(`${at}: must be an object`); continue; }
+      if (typeof l.name === 'string' && l.name) at += ` "${l.name.slice(0, 40)}"`;
+      if (typeof l.name !== 'string' || !l.name.trim()) errors.push(`${at}.name: required, as text`);
+      else if (l.name.length > TEXT.labelName) warnings.push(`${at}.name: longer than ${TEXT.labelName} characters, cut short`);
+      for (const k of Object.keys(l)) if (!LABEL_FIELDS.includes(k)) warnings.push(`${at}.${k}: unknown field, ignored`);
+      const rid = l.remote != null ? l.remote : l.device;
+      const remote = typeof rid === 'string' ? lib[rid] : null;
+      if (typeof rid !== 'string' || !rid) { errors.push(`${at}.remote: required: the id of a remote, for example "${Object.keys(lib)[0] || 'ikea-e1810'}"`); continue; }
+      if (!remote) { errors.push(`${at}.remote: "${rid}" is not in the remote library. Known remotes: ${Object.keys(lib).join(', ')}`); continue; }
+      for (const k of ['scale', 'lineWeight']) {
+        if (l[k] == null) continue;
+        if (typeof l[k] !== 'number' || !Number.isFinite(l[k])) errors.push(`${at}.${k}: must be a number, not ${json(l[k])}`);
+        else if (l[k] < LIMITS[k][0] || l[k] > LIMITS[k][1]) errors.push(`${at}.${k}: ${l[k]} is outside ${LIMITS[k][0]}–${LIMITS[k][1]}`);
+      }
+      if (l.buttons == null) continue;
+      if (!isObj(l.buttons)) { errors.push(`${at}.buttons: must be an object with a button id per key`); continue; }
+      const byId = Object.create(null);
+      for (const b of remote.buttons) byId[b.id] = b;
+      for (const [bid, s] of Object.entries(l.buttons)) {
+        const bat = `${at} › buttons.${bid}`;
+        const b = byId[bid];
+        if (!b) { errors.push(`${bat}: "${remote.id}" has no button "${bid}". Its buttons: ${remote.buttons.map((x) => `${x.id} (${x.name})`).join(', ')}`); continue; }
+        if (!isObj(s)) { errors.push(`${bat}: must be an object`); continue; }
+        for (const k of Object.keys(s)) if (!BUTTON_FIELDS.includes(k)) warnings.push(`${bat}.${k}: unknown field, ignored`);
+        if (s.icon !== undefined && s.icon !== null && s.icon !== '') {
+          if (typeof s.icon !== 'string' || !ICON_ID.test(s.icon)) errors.push(`${bat}.icon: ${json(s.icon)} is not an icon id. Use "mdi:<name>" (as in Home Assistant), a built-in id, or null for no icon`);
+          else if (!iconOk(s.icon)) errors.push(`${bat}.icon: "${s.icon}" is not a known icon. Use an MDI name as in Home Assistant (mdi:lightbulb) or a built-in id from icons.json`);
+        }
+        for (const k of ['size', 'dx', 'dy', 'rotate', 'sw']) {
+          if (s[k] == null) continue;
+          if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) errors.push(`${bat}.${k}: must be a number, not ${json(s[k])}`);
+          else if (s[k] < LIMITS[k][0] || s[k] > LIMITS[k][1]) errors.push(`${bat}.${k}: ${s[k]} is outside ${LIMITS[k][0]}–${LIMITS[k][1]}`);
+        }
+        for (const k of ['mirror', 'cuttable']) if (s[k] != null && typeof s[k] !== 'boolean') errors.push(`${bat}.${k}: must be true or false, not ${json(s[k])}`);
+        if (s.actions == null) continue;
+        if (!isObj(s.actions)) { errors.push(`${bat}.actions: must be an object with a gesture per key`); continue; }
+        const allowed = b.gestures || remote.gestures || ['press'];
+        for (const [g, v] of Object.entries(s.actions)) {
+          if (!allowed.includes(g)) errors.push(`${bat}.actions.${g}: this button has no "${g}" gesture. Its gestures: ${allowed.join(', ') || 'none'}`);
+          else if (typeof v !== 'string') errors.push(`${bat}.actions.${g}: must be text, not ${json(v)}`);
+          else if (v.length > TEXT.action) warnings.push(`${bat}.actions.${g}: longer than ${TEXT.action} characters, cut short`);
+        }
+      }
+    }
+    return { errors, warnings };
+  }
+
+  /** JSON Schema (draft 2020-12) of a project file, generated from the same limits as the checker. */
+  function projectSchema({ remoteIds = [], base = '' } = {}) {
+    const num = ([minimum, maximum], description) => ({ type: 'number', minimum, maximum, description });
+    const actions = {};
+    for (const g of GESTURES) actions[g] = { type: 'string', maxLength: TEXT.action };
+    return {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      $id: `${base}project.schema.json`,
+      title: 'Remote label maker project',
+      description: 'A set of labels for smart home remotes, imported into the Remote label maker to check, adjust and cut.',
+      type: 'object',
+      required: ['format', 'labels'],
+      properties: {
+        format: { const: 'label-maker-project' },
+        version: { const: 1 },
+        name: { type: 'string', maxLength: TEXT.projectName },
+        labels: {
+          type: 'array', maxItems: MAX.labels,
+          items: {
+            type: 'object', required: ['name', 'remote'],
+            properties: {
+              name: { type: 'string', minLength: 1, maxLength: TEXT.labelName, description: 'Usually the room or place of the remote.' },
+              remote: { type: 'string', description: `The id of a remote in remotes.json${remoteIds.length ? ` (${remoteIds.join(', ')})` : ''}, or of one in this file's remotes list.` },
+              scale: num(LIMITS.scale, 'Size of all icons, as a percentage of each button\'s default size. Default 100.'),
+              lineWeight: num(LIMITS.lineWeight, 'Line weight of the built-in line icons. Default 0.75.'),
+              buttons: {
+                type: 'object', description: 'One entry per button id of the remote. Leave out buttons that keep their default icon and have no action.',
+                propertyNames: { pattern: '^[A-Za-z0-9_-]{1,40}$' },
+                additionalProperties: {
+                  type: 'object',
+                  properties: {
+                    icon: { type: ['string', 'null'], pattern: ICON_ID.source, description: '"mdi:<name>" as in Home Assistant, a built-in id from icons.json, or null for no icon.' },
+                    size: num(LIMITS.size, 'Icon size in mm.'),
+                    dx: num(LIMITS.dx, 'Offset to the right in mm.'),
+                    dy: num(LIMITS.dy, 'Offset downwards in mm.'),
+                    rotate: num(LIMITS.rotate, 'Rotation in degrees.'),
+                    sw: num(LIMITS.sw, 'Line weight of this icon.'),
+                    mirror: { type: 'boolean' },
+                    cuttable: { type: 'boolean' },
+                    actions: { type: 'object', description: 'What each gesture does, for the printed cheatsheet. Only gestures the button has.', properties: actions, additionalProperties: false },
+                  },
+                  additionalProperties: false,
+                },
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        remotes: { type: 'array', description: 'Remote definitions not in the library (format label-maker-remote, see remotes/README.md). Usually left out.', items: { type: 'object' } },
+        icons: {
+          type: 'array', description: 'Custom icons, used as "custom:<id>". Usually left out.',
+          items: { type: 'object', required: ['id', 'd'], properties: { id: { type: 'string', pattern: '^[\\w-]{1,40}$' }, name: { type: 'string' }, d: { type: 'string' } } },
+        },
+      },
+      additionalProperties: false,
+    };
+  }
+
+  const D = { normalise, validate, differences, checkProject, projectSchema, RemoteError, GESTURES, SHAPES, DECOR_STYLES, RESERVED, LIMITS, TEXT, ICON_ID };
   root.LM = root.LM || {};
   root.LM.remote = D;
   if (typeof module !== 'undefined') module.exports = D;

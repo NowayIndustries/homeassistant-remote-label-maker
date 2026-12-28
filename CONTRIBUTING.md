@@ -33,6 +33,6 @@ CI checks every remote file on every pull request: valid JSON, the file name mat
 Built-in icons live in `js/icons.js`: an id, a name, a category and a `build(sw)` function that draws the icon in a 6 × 6 box (y down) with the helpers in `js/geom.js`. Keep them cuttable: no part narrower than about 0.4 mm at 6 mm, few holes to weed, one piece where possible. The warnings under the drawing check the first two. For most needs, an MDI icon or a custom SVG is enough.
 
 ## Code
-Plain JavaScript, no framework or build step, no dependencies. `npm test` must pass. Keep the app usable with only a keyboard, and treat everything that is imported as untrusted: values go through `js/remote.js` or the normalise functions in `js/app.js` before they reach the drawing.
+Plain JavaScript, no framework or build step, no dependencies. `npm test` must pass. Keep the app usable with only a keyboard, and treat everything that is imported as untrusted: values go through `js/remote.js` or the normalise functions in `js/app.js` before they reach the drawing. Project files are checked by `checkProject` in `js/remote.js`; the JSON Schema for agents is generated from the same limits, and the example in `agents.md` is tested, so update it when the format changes.
 
 Please keep pull requests focused, one remote or one change each.
