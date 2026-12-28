@@ -114,7 +114,7 @@
       <p>Everything happens in this browser: nothing is uploaded. Your project is saved in this browser automatically; export it to keep a copy or move it.</p>
       <ol>
         <li><b>Add a label</b> for each remote: pick its model in the remote library.</li>
-        <li><b>Click a button</b> on the drawing to choose its icon. Every button starts with a sensible icon size for its remote; change all icons at once under <i>All icons</i>, or one icon under <i>Selected button</i>. Drag an icon to nudge it.</li>
+        <li><b>Pick a button</b> in the list on the right, or click it on the drawing, then choose its icon and write what it does. Every button starts with a sensible icon size for its remote. Position, rotation and other fine-tuning are under <i>Position and fine-tuning</i>. The label's name, remote and the size of all icons at once are behind the ✎ button next to the label on the left. Drag an icon to nudge it.</li>
         <li><b>Write what each button does</b>: that goes on the cheatsheet.</li>
         <li><b>Download</b> the cut file for a Cricut (1:1 in mm, with alignment ticks and gray calibration marks that are not cut) or an STL to 3D print.</li>
       </ol>
@@ -138,6 +138,14 @@
       </table>
       <p><b>Before cutting:</b> do a test cut and check the 10 mm square. Warnings under the drawing point at thin parts, small holes to weed and icons over the edge.</p>
     </div>
+  </form>
+</dialog>
+
+<dialog id="label-dialog" aria-labelledby="label-dialog-title">
+  <form method="dialog" class="dlg">
+    <header><h2 id="label-dialog-title">Edit label</h2><button type="button" data-close class="x" aria-label="Close">×</button></header>
+    <div id="label-edit" class="label-edit"></div>
+    <footer><span class="hint">Changes apply right away; undo with the ↶ button.</span><span class="spacer"></span><button type="button" data-close class="primary">Done</button></footer>
   </form>
 </dialog>
 

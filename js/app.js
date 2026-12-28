@@ -157,6 +157,9 @@
   };
   const remoteOf = (l) => remotes()[l.remote];
   const label = () => project.labels.find((l) => l.id === current) || null;
+  /** The first button of a label's remote: opening a label selects it, so the panel starts on a button. */
+  function firstButton(l) { const d = l && remoteOf(l); return d && d.buttons[0] ? d.buttons[0].id : null; }
+  selected = firstButton(label());
   const btnState = (l, id) => (Object.prototype.hasOwnProperty.call(l.buttons, id) ? l.buttons[id] : (l.buttons[id] = {}));
 
   function changed(parts = {}) {
@@ -229,7 +232,8 @@
         return `<li data-id="${esc(l.id)}" class="${on ? 'on' : ''}">` +
           `<button type="button" class="pick" data-act="open"${on ? ' aria-current="true"' : ''}><span class="thumb" aria-hidden="true">${thumb}</span>` +
           `<span class="meta"><span class="name">${esc(l.name || 'Untitled')}</span><span class="sub">${esc(dev ? dev.name : `Unknown remote: ${l.remote}`)}</span></span></button>` +
-          `<span class="acts"><button type="button" data-act="dup" aria-label="Duplicate ${esc(l.name)}" title="Duplicate">⧉</button>` +
+          `<span class="acts"><button type="button" data-act="edit" aria-label="Edit ${esc(l.name)}: name, remote, all icons" title="Edit label: name, remote, size of all icons">✎</button>` +
+          `<button type="button" data-act="dup" aria-label="Duplicate ${esc(l.name)}" title="Duplicate">⧉</button>` +
           `<button type="button" data-act="del" aria-label="Delete ${esc(l.name)}" title="Delete">🗑</button></span></li>`;
       }).join('');
     });
@@ -269,13 +273,17 @@
       const i = project.labels.indexOf(l);
       project.labels.splice(i, 1);
       if (current === l.id) current = (project.labels[i] || project.labels[i - 1] || {}).id || null;
-      selected = null;
+      selected = firstButton(label());
       changed({ inspector: true });
       commitHist();
       toast(`Deleted "${l.name}"`, { undoable: true });
       const next = $(`#label-list li[data-id="${CSS.escape(current || '')}"] .pick`) || $('#btn-new-label');
       next.focus();
       return;
+    }
+    if (b.dataset.act === 'edit') {
+      if (current !== l.id) { current = l.id; selected = firstButton(l); changed({ inspector: true }); }
+      return openLabelDialog();
     }
     if (b.dataset.act === 'dup') {
       const copy = { ...clone(l), id: uid(), name: `${l.name} (copy)` };
@@ -284,7 +292,7 @@
     } else {
       current = l.id;
     }
-    selected = null;
+    selected = firstButton(label());
     changed({ inspector: true });
   });
 
@@ -531,7 +539,7 @@
     }
     if (mod || typing(t)) return;               // Alt is allowed: some keyboards need it for [ and ]
     // arrows inside lists and the icon grid move focus there instead
-    const inNav = t.closest && t.closest('.list, .icon-grid, #new-label-list, .seg, .btn-tabs');
+    const inNav = t.closest && t.closest('.list, .icon-grid, #new-label-list, .seg, .btn-list');
     // only act on the drawing when it has the focus, never when focus fell back to the page
     const onStage = !!(t.closest && (t.closest('#preview') || t.id === 'preview-wrap'));
     if (e.key.startsWith('Arrow') && onStage && !inNav) {
@@ -568,13 +576,16 @@
 
   // --- Inspector -------------------------------------------------------------------------
 
-  let fieldN = 0;
+  let fieldN = 0, fieldPre = 'f';
   /** A labelled row. control(id) returns the HTML of the control; the label points at that id. */
   function field(lbl, control, reset, hint) {
-    const id = `f${++fieldN}`;
+    const id = `${fieldPre}${++fieldN}`;
+    const ctl = control(id);
+    // the reset button always names its setting, also while hidden, so editing the value can reveal it
+    const key = reset === true ? '' : (reset || (ctl.match(/data-[kb]="([^"]+)"/) || [])[1] || '');
     const r = reset !== undefined
-      ? `<button type="button" class="reset${reset ? ' show' : ''}" data-reset="${reset === true ? '' : reset}" aria-label="Reset ${esc(lbl)} to the default" title="Back to the default"${reset ? '' : ' tabindex="-1" aria-hidden="true"'}>↺</button>` : '';
-    return `<div class="field"><label for="${id}">${esc(lbl)}</label><div class="row">${control(id)}${r}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
+      ? `<button type="button" class="reset${reset ? ' show' : ''}" data-reset="${key}" aria-label="Reset ${esc(lbl)} to the default" title="Back to the default"${reset ? '' : ' tabindex="-1" aria-hidden="true"'}>↺</button>` : '';
+    return `<div class="field"><label for="${id}">${esc(lbl)}</label><div class="row">${ctl}${r}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div>`;
   }
   /** A slider plus a number box for the same value; the number box carries the label. */
   const pair = (attr, v, { min, max, step, unit = '', lbl, numMax = max, numMin = min }) => (id) =>
@@ -583,69 +594,118 @@
 
   function renderInspector() {
     const el = $('#inspector');
+    renderLabelDialog();
     keepFocus(el, () => drawInspector(el), (key) => {
       const k = key && (key.sel.match(/data-reset="([^"]*)"/) || [])[1];
       const t = (k === 'icon' && $('#inspector .picker .icon-grid button[tabindex="0"]')) ||
         (k && ($(`#inspector input[type="number"][data-b="${k}"]`) || $(`#inspector input[type="number"][data-k="${k}"]`) || $(`#inspector input[data-b="${k}"]`))) ||
-        $('#inspector .btn-tabs .on') || $('#inspector .btn-tabs button') || $('#inspector h2');
+        $('#inspector .btn-list .on') || $('#inspector .btn-list button') || $('#inspector h2');
       if (t) { if (t.tagName === 'H2') t.tabIndex = -1; t.focus({ preventScroll: true }); }
     });
+  }
+  const openD = { fine: false };   // which collapsed sections are open; kept across redraws
+  const edited = (s) => !!s && Object.keys(s).some((k) => k !== 'actions');
+  /** The label's own settings (name, remote, all icons), shown in the Edit label dialog. */
+  function labelSettingsHTML(l) {
+    const dev = remoteOf(l);
+    const devOpts = Object.values(remotes()).map((d) => `<option value="${esc(d.id)}"${d.id === l.remote ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
+    const lw = l.lineWeight != null ? l.lineWeight : I.SW;
+    return `
+      ${field('Name', (id) => `<input type="text" id="${id}" data-k="name" value="${esc(l.name || '')}" maxlength="80">`)}
+      ${field('Remote', (id) => `<select id="${id}" data-k="remote">${devOpts}${dev ? '' : `<option selected>${esc(l.remote)} (missing)</option>`}</select>`)}
+      ${dev ? `<h3 class="sub-h">All icons on this label</h3>
+      ${field('Size', pair('data-k="scale"', l.scale || 100, { min: 50, max: 160, numMax: 400, step: 1, unit: '%', lbl: 'Size of all icons' }), (l.scale || 100) !== 100 ? 'scale' : false)}
+      ${field('Line weight', pair('data-k="lineWeight"', lw, { min: 0.4, max: 1.2, step: 0.05, lbl: 'Line weight of all icons' }), l.lineWeight != null && l.lineWeight !== I.SW ? 'lineWeight' : false)}
+      <p class="hint">Size is a percentage of each button's default size. Line weight is in icon units (0.75 ≈ 0.8 mm at 6.5 mm) and changes the built-in line icons only.</p>
+      <button type="button" data-act="reset-all">Reset every button to its default</button>` : ''}`;
+  }
+  function renderLabelDialog() {
+    if (!$('#label-dialog').open) return;
+    const el = $('#label-edit'), l = label();
+    if (!l) { $('#label-dialog').close(); return; }
+    keepFocus(el, () => {
+      fieldN = 0; fieldPre = 'lf';
+      el.innerHTML = labelSettingsHTML(l);
+      fieldPre = 'f';
+    }, (key) => {
+      // a reset button hides itself once used: focus the value it reset, else the first field
+      const k = key && (key.sel.match(/data-reset="([^"]*)"/) || [])[1];
+      const f = (k && $(`#label-edit input[type="number"][data-k="${k}"]`)) || $('#label-edit input');
+      if (f) f.focus();
+    });
+  }
+  function openLabelDialog() {
+    $('#label-dialog').showModal();
+    renderLabelDialog();
+    const f = $('#label-edit input'); if (f) { f.focus(); f.select(); }
   }
   function drawInspector(el) {
     fieldN = 0;
     const l = label();
-    if (!l) { el.innerHTML = '<p class="hint">No label selected.</p>'; return; }
+    if (!l) { el.innerHTML = '<p class="hint">No label selected. Pick one on the left, or start one from a remote in the library.</p>'; return; }
     const dev = remoteOf(l);
-    const devOpts = Object.values(remotes()).map((d) => `<option value="${esc(d.id)}"${d.id === l.remote ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
-    let html = `<section aria-labelledby="h-label"><h2 id="h-label">Label</h2>
-      ${field('Name', (id) => `<input type="text" id="${id}" data-k="name" value="${esc(l.name || '')}" maxlength="80">`)}
-      ${field('Remote', (id) => `<select id="${id}" data-k="remote">${devOpts}${dev ? '' : `<option selected>${esc(l.remote)} (missing)</option>`}</select>`)}
-    </section>`;
-    if (!dev) { el.innerHTML = html; return; }
-    const lw = l.lineWeight != null ? l.lineWeight : I.SW;
-    html += `<section aria-labelledby="h-all"><h2 id="h-all">All icons</h2>
-      ${field('Size', pair('data-k="scale"', l.scale || 100, { min: 50, max: 160, numMax: 400, step: 1, unit: '%', lbl: 'Size of all icons' }), (l.scale || 100) !== 100 ? 'scale' : false)}
-      ${field('Line weight', pair('data-k="lineWeight"', lw, { min: 0.4, max: 1.2, step: 0.05, lbl: 'Line weight of all icons' }), l.lineWeight != null && l.lineWeight !== I.SW ? 'lineWeight' : false)}
-      <p class="hint">Size is a percentage of each button's default size. Line weight is in icon units (0.75 ≈ 0.8 mm at 6.5 mm) and changes the built-in line icons only.</p>
-      <button type="button" data-act="reset-all">Reset every button to its default</button>
-    </section>`;
-    const tabs = dev.buttons.map((b) => `<button type="button" data-sel="${esc(b.id)}" class="${b.id === selected ? 'on' : ''}" aria-pressed="${b.id === selected}">${esc(b.name)}</button>`).join('');
-    html += `<section aria-labelledby="h-btn"><h2 id="h-btn">Selected button</h2><div class="btn-tabs" role="group" aria-label="Buttons of this remote">${tabs}</div>`;
-    const b = dev.buttons.find((x) => x.id === selected);
-    if (!b) {
-      html += '<p class="hint">Click a button on the drawing, Tab to it, or pick one above. Press <kbd>?</kbd> for the keyboard shortcuts.</p></section>';
-      el.innerHTML = html;
+    if (!dev) {
+      el.innerHTML = `<p class="hint pick-hint">This label's remote (<code>${esc(l.remote)}</code>) is not in the library. <button type="button" class="link" data-act="edit-label">Choose another remote</button> or import the remote.</p>`;
       return;
     }
+
+    // 1. the buttons of this remote, each with its icon and what it does
+    const rows = dev.buttons.map((b, i) => {
+      const set = R.buttonSettings(l, b), s = l.buttons[b.id];
+      const info = set.icon && I.get(set.icon);
+      const act = set.actions[(b.gestures || dev.gestures || ['press'])[0]] || '';
+      const on = b.id === selected;
+      return `<li><button type="button" class="pick btn-row${on ? ' on' : ''}" data-sel="${esc(b.id)}" aria-pressed="${on}">` +
+        `<span class="btn-ico${set.icon ? '' : ' empty'}" aria-hidden="true">${set.icon ? R.iconSVG(set.icon, { sw: set.sw }) : ''}</span>` +
+        `<span class="meta"><span class="name">${esc(b.name)}${edited(s) ? ' <span class="tag" title="Changed from the default">edited</span>' : ''}</span>` +
+        `<span class="sub">${set.icon ? esc(info ? info.name : set.icon) : 'no icon'}${act ? ` · ${esc(act)}` : ''}</span></span></button></li>`;
+    }).join('');
+    let html = `<section class="btn-section" aria-labelledby="h-btns"><div class="side-head"><h2 id="h-btns">Buttons</h2><span class="hint">${dev.buttons.length} on this remote</span></div>
+      <ul class="btn-list" aria-label="Buttons of this remote">${rows}</ul></section>`;
+
+    const b = dev.buttons.find((x) => x.id === selected);
+    if (!b) {
+      el.innerHTML = html + `<p class="hint pick-hint">Pick a button above or on the drawing to choose its icon. Press <kbd>?</kbd> for the keyboard shortcuts.</p>`;
+      return;
+    }
+    // 2. the selected button: icon first, then what it does, then the fine-tuning
     const set = R.buttonSettings(l, b);
     const s = l.buttons[b.id] || {};
     const iconChanged = s.icon !== undefined && s.icon !== b.icon;
     const info = I.get(set.icon);
     const cutDefault = !!set.icon && !I.byId[set.icon];
     const gestures = b.gestures || dev.gestures || ['press'];
+    const idx = dev.buttons.indexOf(b);
+    const fineEdited = ['dx', 'dy', 'rotate', 'sw', 'mirror'].some((k) => s[k] != null && s[k] !== 0 && s[k] !== false) || (s.cuttable != null && !!s.cuttable !== cutDefault);
     const tab = (k, t) => `<button type="button" data-tab="${k}" class="${pickerTab === k ? 'on' : ''}" aria-pressed="${pickerTab === k}">${t}</button>`;
-    html += `
-      <div class="field"><span class="flabel">Icon</span><div class="row"><span class="icon-name" id="icon-name">${set.icon ? esc(info ? info.name : `${set.icon} (missing)`) : '<span class="muted">none</span>'}</span>` +
-      `<button type="button" class="reset${iconChanged ? ' show' : ''}" data-reset="icon" aria-label="Reset the icon to the remote default" title="Back to the default"${iconChanged ? '' : ' tabindex="-1" aria-hidden="true"'}>↺</button></div></div>
+    html += `<section class="cur" aria-labelledby="h-btn">
+      <div class="cur-head">
+        <span class="cur-ico${set.icon ? '' : ' empty'}" aria-hidden="true">${set.icon ? R.iconSVG(set.icon, { sw: set.sw }) : ''}</span>
+        <div class="cur-title"><span class="cur-kicker">Button ${idx + 1} of ${dev.buttons.length}</span><h2 id="h-btn">${esc(b.name)}</h2><div class="cur-icon"><span class="icon-name" id="icon-name">${set.icon ? esc(info ? info.name : `${set.icon} (missing)`) : '<span class="muted">no icon</span>'}</span><button type="button" class="reset${iconChanged ? ' show' : ''}" data-reset="icon" aria-label="Reset the icon to the remote default" title="Back to the default"${iconChanged ? '' : ' tabindex="-1" aria-hidden="true"'}>↺</button></div></div>
+        <span class="cur-nav"><button type="button" data-act="prev-btn" aria-label="Previous button" title="Previous button ( [ )">‹</button><button type="button" data-act="next-btn" aria-label="Next button" title="Next button ( ] )">›</button></span>
+      </div>
+      <h3 class="sub-h">What it does <span class="muted">(for the cheatsheet)</span></h3>
+      ${gestures.map((g) => field(R.GESTURE_NAMES[g] || g, (id) => `<textarea class="action" id="${id}" rows="1" data-action="${g}" maxlength="300" placeholder="—">${esc(set.actions[g] || '')}</textarea>`)).join('')}
+      ${field('Icon size', pair('data-b="size"', round(set.size), { min: 2, max: Math.max(20, round(b.size * 2.5)), numMax: 120, step: 0.1, unit: 'mm', lbl: 'Icon size' }), s.size != null ? 'size' : false)}
+      <details class="more" data-d="fine"${openD.fine ? ' open' : ''}>
+        <summary data-act="sum-fine"><h3>Position and fine-tuning</h3>${fineEdited ? '<span class="tag">edited</span>' : ''}</summary>
+        ${field('Offset x', pair('data-b="dx"', set.dx, { min: -10, max: 10, numMax: 100, step: 0.05, unit: 'mm', lbl: 'Offset x', numMin: -100 }), set.dx ? 'dx' : false)}
+        ${field('Offset y', pair('data-b="dy"', set.dy, { min: -10, max: 10, numMax: 100, step: 0.05, unit: 'mm', lbl: 'Offset y', numMin: -100 }), set.dy ? 'dy' : false)}
+        ${field('Rotate', pair('data-b="rotate"', set.rotate, { min: -180, max: 180, step: 1, unit: '°', lbl: 'Rotation', numMin: -360, numMax: 360 }), set.rotate ? 'rotate' : false)}
+        ${field('Line weight', pair('data-b="sw"', set.sw, { min: 0.4, max: 1.2, step: 0.05, lbl: 'Line weight' }), s.sw != null ? 'sw' : false)}
+        ${field('Mirror', (id) => `<label class="check"><input type="checkbox" id="${id}" data-b="mirror"${set.mirror ? ' checked' : ''}> flip left–right</label>`, set.mirror ? 'mirror' : false)}
+        ${field('Make cuttable', (id) => `<label class="check"><input type="checkbox" id="${id}" data-b="cuttable"${set.cuttable ? ' checked' : ''}> clean up for cutting</label>`, s.cuttable != null && !!s.cuttable !== cutDefault ? 'cuttable' : false,
+          'Closes gaps and thickens parts narrower than 0.4 mm, fills holes under 2 mm² and drops specks. On by default for MDI and custom icons.')}
+        <p class="hint">You can also drag the icon on the drawing. With the drawing focused: arrow keys nudge 0.1 mm (Shift: 1 mm), <kbd>+</kbd>/<kbd>−</kbd> size, <kbd>r</kbd> rotate.</p>
+        <button type="button" data-act="reset-btn">Reset this button</button>
+      </details>
+      <h3 class="sub-h">Icon</h3>
       <div class="seg picker-tabs" role="group" aria-label="Icon set">${tab('builtin', 'Built-in')}${tab('mdi', 'MDI (Home Assistant)')}${tab('custom', 'Custom')}</div>
       ${pickerTab === 'custom' ? '' : `<input type="search" class="icon-filter" aria-label="${pickerTab === 'mdi' ? 'Search MDI icons' : 'Filter icons'}" placeholder="${pickerTab === 'mdi' ? 'Search MDI, e.g. lightbulb, fan, blinds…  ( / )' : 'Filter icons…  ( / )'}" value="${esc(iconFilter)}" data-filter>`}
       <div class="picker" role="group" aria-label="Icons" aria-describedby="icon-name">
         <div class="icon-grid"><button type="button" data-icon="" class="none ${set.icon ? '' : 'on'}" aria-pressed="${!set.icon}" title="No icon">none</button></div>
         ${pickerHTML(set)}
       </div>
-      ${field('Make cuttable', (id) => `<label class="check"><input type="checkbox" id="${id}" data-b="cuttable"${set.cuttable ? ' checked' : ''}> clean up for cutting</label>`, s.cuttable != null && !!s.cuttable !== cutDefault ? 'cuttable' : false,
-        'Closes gaps and thickens parts narrower than 0.4 mm, fills holes under 2 mm² and drops specks. On by default for MDI and custom icons.')}
-      ${field('Size', pair('data-b="size"', round(set.size), { min: 2, max: Math.max(20, round(b.size * 2.5)), numMax: 120, step: 0.1, unit: 'mm', lbl: 'Icon size' }), s.size != null ? 'size' : false)}
-      ${field('Offset x', pair('data-b="dx"', set.dx, { min: -10, max: 10, numMax: 100, step: 0.05, unit: 'mm', lbl: 'Offset x', numMin: -100 }), set.dx ? 'dx' : false)}
-      ${field('Offset y', pair('data-b="dy"', set.dy, { min: -10, max: 10, numMax: 100, step: 0.05, unit: 'mm', lbl: 'Offset y', numMin: -100 }), set.dy ? 'dy' : false)}
-      ${field('Rotate', pair('data-b="rotate"', set.rotate, { min: -180, max: 180, step: 1, unit: '°', lbl: 'Rotation', numMin: -360, numMax: 360 }), set.rotate ? 'rotate' : false)}
-      ${field('Line weight', pair('data-b="sw"', set.sw, { min: 0.4, max: 1.2, step: 0.05, lbl: 'Line weight' }), s.sw != null ? 'sw' : false)}
-      ${field('Mirror', (id) => `<label class="check"><input type="checkbox" id="${id}" data-b="mirror"${set.mirror ? ' checked' : ''}> flip left–right</label>`, set.mirror ? 'mirror' : false)}
-      <p class="hint">On the drawing: arrow keys nudge 0.1 mm (Shift: 1 mm), <kbd>+</kbd>/<kbd>−</kbd> size, <kbd>r</kbd> rotate, <kbd>[</kbd>/<kbd>]</kbd> other button.</p>
-      <button type="button" data-act="reset-btn">Reset this button</button>
-    </section>
-    <section aria-labelledby="h-what"><h2 id="h-what">What it does (for the cheatsheet)</h2>
-      ${gestures.map((g) => field(R.GESTURE_NAMES[g] || g, (id) => `<textarea class="action" id="${id}" rows="1" data-action="${g}" maxlength="300" placeholder="—">${esc(set.actions[g] || '')}</textarea>`)).join('')}
     </section>`;
     el.innerHTML = html;
     // roving focus in the icon grid: one Tab stop (the chosen icon), arrows move inside
@@ -653,6 +713,9 @@
     const on = grid.find((x) => x.classList.contains('on')) || grid[0];
     for (const g of grid) g.tabIndex = g === on ? 0 : -1;
   }
+  // remember which collapsed sections are open (toggle does not bubble, so listen while capturing)
+  $('#inspector').addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.d) openD[d.dataset.d] = d.open; }, true);
+  listArrows($('#inspector'));
 
   // arrows, Home and End inside the icon grid
   $('#inspector').addEventListener('keydown', (e) => {
@@ -706,8 +769,9 @@
     toast(v ? `${b.name}: ${info ? info.name : v}` : `${b.name}: no icon`);
   }
 
-  const insp = $('#inspector');
-  insp.addEventListener('input', (e) => {
+  const inPanel = (e) => e.target.closest && e.target.closest('#inspector, #label-edit');
+  document.addEventListener('input', (e) => {
+    if (!inPanel(e)) return;
     const t = e.target, l = label();
     if (!l) return;
     if (t.dataset.filter !== undefined) {
@@ -722,6 +786,8 @@
       if (Number.isNaN(v)) return;
       l[k] = k === 'scale' ? numOr(v, 100, 10, 400) : numOr(v, I.SW, 0.1, 3);
       $$(`[data-k="${k}"]`).forEach((i) => { if (i !== t) i.value = v; });
+      const r = $(`[data-reset="${k}"]`);
+      if (r) { r.classList.add('show'); r.tabIndex = 0; r.removeAttribute('aria-hidden'); }
       return changed();
     }
     if (t.dataset.b) {
@@ -746,19 +812,23 @@
       return changed({ stage: false, sidebar: false });
     }
   });
-  insp.addEventListener('change', (e) => {
+  document.addEventListener('change', (e) => {
+    if (!inPanel(e)) return;
     const t = e.target, l = label();
     if (t.dataset.k === 'remote') {
       l.remote = t.value;
-      selected = null;
+      selected = firstButton(l);
       changed({ inspector: true });
     }
   });
-  insp.addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
+    if (!inPanel(e)) return;
     const t = e.target.closest('button');
     if (!t) return;
     const l = label();
     if (t.dataset.sel !== undefined) return select(t.dataset.sel);
+    if (t.dataset.act === 'edit-label') return openLabelDialog();
+    if (t.dataset.act === 'prev-btn' || t.dataset.act === 'next-btn') return cycleButton(t.dataset.act === 'next-btn' ? 1 : -1);
     if (t.dataset.tab) { pickerTab = t.dataset.tab; iconFilter = ''; ensureMdi(); return renderInspector(); }
     if (t.dataset.act === 'upload-icon') return $('#icon-file-input').click();
     if (t.dataset.act === 'paste-icon') return openPasteDialog();
@@ -888,7 +958,7 @@
     adoptIcons(data.customIcons);
     const lab = normaliseLabel({ ...data, id: uid() });
     project.labels.push(lab);
-    current = lab.id; selected = null;
+    current = lab.id; selected = firstButton(lab);
     changed({ inspector: true });
     toast(`Imported "${lab.name}"`, { undoable: true });
   }
@@ -907,7 +977,7 @@
     const first = project.labels.length;
     project.labels.push(...p.labels.map((l) => ({ ...l, id: uid() })));
     current = project.labels[first] ? project.labels[first].id : (project.labels[0] || {}).id || null;
-    selected = null;
+    selected = firstButton(label());
     changed({ inspector: true });
     commitHist();
     toast(`Imported "${p.name}"`, { undoable: !quiet || hpos > 0 });
